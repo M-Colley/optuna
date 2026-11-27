@@ -787,6 +787,43 @@ Yes, it's possible.
 
 For a more comprehensive guide, refer to the `Specify Hyperparameters Manually <https://optuna.readthedocs.io/en/stable/tutorial/20_recipes/008_specify_params.html>`_.
 
+Why does Study.enqueue_trial ignore unrecognized parameter names?
+-----------------------------------------------------------------
+
+Optuna determines the search space dynamically during trial execution.
+Parameters enqueued in advance with :meth:`~optuna.study.Study.enqueue_trial` can legitimately differ from the parameters suggested in a trial, for example when conditional branches are used.
+Because of this design, Optuna does not raise an error or emit a warning when an enqueued parameter is unused.
+
+If you want to detect typos or unused enqueued parameters, you can pass a callback to :meth:`~optuna.study.Study.optimize` (see :ref:`optuna_callback`) that compares ``trial.system_attrs.get("fixed_params", {})`` with ``trial.params``:
+
+.. code-block:: python
+
+    import warnings
+
+    import optuna
+
+
+    def warn_unused_enqueued_params(
+        study: optuna.study.Study, trial: optuna.trial.FrozenTrial
+    ) -> None:
+        fixed_params = trial.system_attrs.get("fixed_params", {})
+        unused_params = set(fixed_params) - set(trial.params)
+        if unused_params:
+            warnings.warn(
+                f"Trial {trial.number} did not use enqueued parameter(s): {sorted(unused_params)}.",
+                UserWarning,
+            )
+
+
+    def objective(trial: optuna.Trial) -> float:
+        x = trial.suggest_float("x", 0.0, 1.0)
+        return x**2
+
+
+    study = optuna.create_study()
+    study.enqueue_trial({"X": 0.001})
+    study.optimize(objective, n_trials=1, callbacks=[warn_unused_enqueued_params])
+
 How can I resolve case sensitivity issues with MySQL?
 -----------------------------------------------------
 
